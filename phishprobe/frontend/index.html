@@ -29,18 +29,6 @@
             <option value="hi">हिन्दी (Hindi)</option>
           </select>
         </div>
-        <div class="option-row option-col">
-          <label for="geminiKeyInput" data-i18n="option_gemini_key">Gemini 3.0 Lite API Key</label>
-          <input
-            type="password"
-            id="geminiKeyInput"
-            class="option-input"
-            autocomplete="off"
-            spellcheck="false"
-            data-i18n-placeholder="option_gemini_placeholder"
-            placeholder="Optional (uses server key if set)"
-          />
-        </div>
       </div>
     </details>
     <span class="model-pill" data-i18n="model_pill">Random Forest + live inspection</span>
@@ -161,44 +149,21 @@
         </div>
       </div>
 
-      <div class="card ai-card" id="aiCard">
-        <div class="ai-head">
-          <div class="card-head">
-            <div class="ai-title-row">
-              <h2 data-i18n="ai_heading">AI Explanation</h2>
-              <span class="tag ai-badge">Gemini 3.0 Lite</span>
-            </div>
-            <p class="muted" id="aiSubtitle" data-i18n="ai_subtitle">Plain-language breakdown of this link's risk signals powered by Gemini 3.0 Lite.</p>
-          </div>
-          <div class="ai-tabs" role="tablist" aria-label="Explanation and model details">
-            <button type="button" class="tab-btn active" id="tabAiBtn" role="tab" aria-selected="true" data-i18n="tab_ai">AI Explanation</button>
-            <button type="button" class="tab-btn" id="tabModelBtn" role="tab" aria-selected="false" data-i18n="tab_model">Model Inputs</button>
-          </div>
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="model_heading">URL structure model</h2>
+          <p class="muted" id="lexicalNote">The 15-feature Random Forest, shown on its own for reference.</p>
         </div>
-
-        <div id="tabAiPanel" role="tabpanel">
-          <div class="ai-box" id="aiOutput">
-            <p class="muted" id="aiPlaceholder" data-i18n="ai_waiting">Run a scan to generate an AI explanation.</p>
+        <div class="bars" id="importanceBars"></div>
+        <details class="features">
+          <summary data-i18n="inspect_features">Inspect all 15 model inputs</summary>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th data-i18n="th_feature">Feature</th><th class="num" data-i18n="th_value">Value</th></tr></thead>
+              <tbody id="featureRows"></tbody>
+            </table>
           </div>
-          <div class="ai-actions">
-            <button type="button" class="btn ghost small" id="aiExplainBtn" data-i18n="ai_refresh">Regenerate explanation</button>
-            <span class="muted small" id="aiModelMeta">Gemini 3.0 Lite · API ready</span>
-          </div>
-        </div>
-
-        <div id="tabModelPanel" role="tabpanel" hidden>
-          <p class="muted small" id="lexicalNote">The 15-feature Random Forest, shown on its own for reference.</p>
-          <div class="bars spaced-sm" id="importanceBars"></div>
-          <details class="features">
-            <summary data-i18n="inspect_features">Inspect all 15 model inputs</summary>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th data-i18n="th_feature">Feature</th><th class="num" data-i18n="th_value">Value</th></tr></thead>
-                <tbody id="featureRows"></tbody>
-              </table>
-            </div>
-          </details>
-        </div>
+        </details>
       </div>
     </section>
 

@@ -4,7 +4,6 @@
   const API = "";
   const HISTORY_KEY = "phishprobe_history_v2";
   const LANG_KEY = "phishprobe_lang";
-  const GEMINI_KEY_STORAGE = "phishprobe_gemini_key";
   const HISTORY_LIMIT = 50;
   const ARC_LENGTH = 283;
 
@@ -25,14 +24,6 @@
   const qrCloseBtn = $("qrCloseBtn");
   const qrVideo = $("qrVideo");
   const qrCanvas = $("qrCanvas");
-  const geminiKeyInput = $("geminiKeyInput");
-  const tabAiBtn = $("tabAiBtn");
-  const tabModelBtn = $("tabModelBtn");
-  const tabAiPanel = $("tabAiPanel");
-  const tabModelPanel = $("tabModelPanel");
-  const aiOutput = $("aiOutput");
-  const aiExplainBtn = $("aiExplainBtn");
-  const aiModelMeta = $("aiModelMeta");
 
   const LEVELS = ["phishing", "suspicious", "legitimate"];
   const LEVEL_COLOR = {
@@ -197,18 +188,6 @@
       ocr_done: "Text extracted — checking link…",
       ocr_empty: "No readable text or QR code found in that image.",
       ocr_unavailable: "OCR engine failed to load. Check your connection.",
-      option_gemini_key: "Gemini 3.0 Lite API Key",
-      option_gemini_placeholder: "Optional (uses server key if set)",
-      ai_heading: "AI Explanation",
-      ai_subtitle: "Plain-language breakdown of this link's risk signals powered by Gemini 3.0 Lite.",
-      tab_ai: "AI Explanation",
-      tab_model: "Model Inputs",
-      ai_waiting: "Run a scan to generate an AI explanation.",
-      ai_refresh: "Regenerate explanation",
-      ai_loading: "Generating explanation with Gemini 3.0 Lite…",
-      ai_unconfigured: "API key not configured yet. Set GEMINI_API_KEY on the server or paste your key in Options to enable Gemini 3.0 Lite explanations.",
-      ai_meta_ready: "Gemini 3.0 Lite · API ready",
-      ai_meta_unconfigured: "Gemini 3.0 Lite · Waiting for API key",
     },
 
     hinglish: {
@@ -366,18 +345,6 @@
       ocr_done: "Text mil gaya — link check ho raha hai…",
       ocr_empty: "Is image mein koi readable text ya QR code nahi mila.",
       ocr_unavailable: "OCR engine load nahi ho paaya. Connection check karein.",
-      option_gemini_key: "Gemini 3.0 Lite API Key",
-      option_gemini_placeholder: "Optional (server key ho toh khaali chhodein)",
-      ai_heading: "AI Explanation",
-      ai_subtitle: "Gemini 3.0 Lite dwara is link ke risk signals ka aasan explanation.",
-      tab_ai: "AI Explanation",
-      tab_model: "Model Inputs",
-      ai_waiting: "AI explanation dekhne ke liye koi URL scan karein.",
-      ai_refresh: "Explanation dubara banayein",
-      ai_loading: "Gemini 3.0 Lite se explanation ban raha hai…",
-      ai_unconfigured: "API key abhi set nahi hai. Gemini 3.0 Lite explanation chalu karne ke liye server par GEMINI_API_KEY set karein ya Options mein key daalein.",
-      ai_meta_ready: "Gemini 3.0 Lite · API ready",
-      ai_meta_unconfigured: "Gemini 3.0 Lite · API key ka intezaar",
     },
 
     hi: {
@@ -535,18 +502,6 @@
       ocr_done: "टेक्स्ट मिल गया — लिंक जांचा जा रहा है…",
       ocr_empty: "इस इमेज में कोई पढ़ने योग्य टेक्स्ट या QR कोड नहीं मिला।",
       ocr_unavailable: "OCR इंजन लोड नहीं हो सका। इंटरनेट कनेक्शन जांचें।",
-      option_gemini_key: "Gemini 3.0 Lite API कुंजी",
-      option_gemini_placeholder: "वैकल्पिक (सर्वर कुंजी सेट हो तो खाली छोड़ें)",
-      ai_heading: "AI व्याख्या",
-      ai_subtitle: "Gemini 3.0 Lite द्वारा इस लिंक के जोखिम संकेतों की सरल व्याख्या।",
-      tab_ai: "AI व्याख्या",
-      tab_model: "मॉडल इनपुट",
-      ai_waiting: "AI व्याख्या देखने के लिए कोई URL स्कैन करें।",
-      ai_refresh: "व्याख्या पुनः बनाएं",
-      ai_loading: "Gemini 3.0 Lite से व्याख्या तैयार हो रही है…",
-      ai_unconfigured: "API कुंजी अभी सेट नहीं है। Gemini 3.0 Lite व्याख्या चालू करने के लिए सर्वर पर GEMINI_API_KEY सेट करें या विकल्पों में कुंजी दर्ज करें।",
-      ai_meta_ready: "Gemini 3.0 Lite · API तैयार",
-      ai_meta_unconfigured: "Gemini 3.0 Lite · API कुंजी की प्रतीक्षा",
     },
   };
 
@@ -895,7 +850,6 @@
     if (isNew) {
       resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    fetchAiExplanation(result);
   }
 
   function renderReasons(reasons) {
@@ -1203,97 +1157,10 @@
     }
   }
 
-  /* ---------- AI Explanation (Gemini 3.0 Lite) ---------- */
-
-  function setAiTab(which) {
-    const isAi = which === "ai";
-    if (tabAiBtn) {
-      tabAiBtn.classList.toggle("active", isAi);
-      tabAiBtn.setAttribute("aria-selected", String(isAi));
-    }
-    if (tabModelBtn) {
-      tabModelBtn.classList.toggle("active", !isAi);
-      tabModelBtn.setAttribute("aria-selected", String(!isAi));
-    }
-    if (tabAiPanel) tabAiPanel.hidden = !isAi;
-    if (tabModelPanel) tabModelPanel.hidden = isAi;
-  }
-
-  function getGeminiKey() {
-    if (geminiKeyInput && geminiKeyInput.value.trim()) {
-      return geminiKeyInput.value.trim();
-    }
-    try {
-      return (sessionStorage.getItem(GEMINI_KEY_STORAGE) || "").trim();
-    } catch {
-      return "";
-    }
-  }
-
-  async function fetchAiExplanation(result) {
-    if (!result || !aiOutput) return;
-    if (aiExplainBtn) aiExplainBtn.disabled = true;
-    aiOutput.textContent = t("ai_loading");
-    try {
-      const data = await loadJSON("/api/explain", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          url: result.url,
-          host: result.host,
-          score: result.score,
-          level: result.level,
-          lexical_score: result.lexical_score || 0,
-          reasons: result.reasons || [],
-          breakdown: result.breakdown || [],
-          site: result.site || {},
-          language: currentLang,
-          api_key: getGeminiKey() || null,
-        }),
-      });
-      if (!data.configured) {
-        aiOutput.textContent = t("ai_unconfigured");
-        if (aiModelMeta) aiModelMeta.textContent = t("ai_meta_unconfigured");
-      } else if (data.error) {
-        aiOutput.textContent = data.error;
-        if (aiModelMeta) aiModelMeta.textContent = t("ai_meta_ready");
-      } else {
-        aiOutput.textContent = data.explanation || t("ai_unconfigured");
-        if (aiModelMeta) aiModelMeta.textContent = t("ai_meta_ready");
-      }
-    } catch (error) {
-      aiOutput.textContent = error.message;
-    } finally {
-      if (aiExplainBtn) aiExplainBtn.disabled = false;
-    }
-  }
-
   /* ---------- Boot ---------- */
 
   form.addEventListener("submit", analyze);
   $("clearHistoryBtn").addEventListener("click", clearHistory);
-
-  if (tabAiBtn) tabAiBtn.addEventListener("click", () => setAiTab("ai"));
-  if (tabModelBtn) tabModelBtn.addEventListener("click", () => setAiTab("model"));
-  if (aiExplainBtn) {
-    aiExplainBtn.addEventListener("click", () => {
-      if (lastResult) fetchAiExplanation(lastResult);
-    });
-  }
-  if (geminiKeyInput) {
-    try {
-      geminiKeyInput.value = sessionStorage.getItem(GEMINI_KEY_STORAGE) || "";
-    } catch {
-      /* ignore */
-    }
-    geminiKeyInput.addEventListener("input", () => {
-      try {
-        sessionStorage.setItem(GEMINI_KEY_STORAGE, geminiKeyInput.value.trim());
-      } catch {
-        /* ignore */
-      }
-    });
-  }
 
   if (qrScanBtn) qrScanBtn.addEventListener("click", startQrScanner);
   if (qrCloseBtn) qrCloseBtn.addEventListener("click", stopQrScanner);

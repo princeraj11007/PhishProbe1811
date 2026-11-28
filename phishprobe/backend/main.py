@@ -8,7 +8,6 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import httpx
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,10 +40,6 @@ LIVE_INSPECTION = os.getenv("PHISHPROBE_LIVE", "1").strip().lower() not in {
 }
 FETCH_TIMEOUT = float(os.getenv("PHISHPROBE_FETCH_TIMEOUT", "6"))
 
-# Gemini 3.0 Lite API configuration (leave GEMINI_API_KEY empty until configured).
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.0-lite").strip()
-
 # Static figures copied from the original project's research summary. They are
 # shown separately from the locally measured holdout metrics.
 SHOWCASE_METRICS = [
@@ -58,19 +53,6 @@ SHOWCASE_METRICS = [
 class ScanRequest(BaseModel):
     # A bare URL or a whole pasted message; only the first link is analyzed.
     url: str = Field(min_length=1, max_length=20000)
-
-
-class ExplainRequest(BaseModel):
-    url: str = Field(min_length=1, max_length=4000)
-    host: str = Field(min_length=1, max_length=512)
-    score: float
-    level: str
-    lexical_score: float = 0.0
-    reasons: list[str] = Field(default_factory=list)
-    breakdown: list[dict] = Field(default_factory=list)
-    site: dict = Field(default_factory=dict)
-    language: str = "en"
-    api_key: str | None = None
 
 
 @lru_cache(maxsize=1)
@@ -166,88 +148,6 @@ def scan(payload: ScanRequest) -> dict:
         "site": site,
         **result,
     }
-
-
-@app.post("/api/explain")
-def explain(payload: ExplainRequest) -> dict:
-    key = (payload.api_key or "").strip() or GEMINI_API_KEY
-    if not key:
-        return {
-            "configured": False,
-            "model": "Gemini 3.0 Lite",
-            "model_id": GEMINI_MODEL,
-            "explanation": "",
-            "message": "Gemini API key is not configured yet. Set GEMINI_API_KEY in the server environment or enter it in Options.",
-        }
-
-    lang_map = {
-        "en": "English",
-        "hinglish": "Hinglish (Hindi written in Roman/Latin script, natural everyday style)",
-        "hi": "Hindi (Devanagari script)",
-    }
-    target_lang = lang_map.get(payload.language, "English")
-
-    breakdown_lines = [
-        f"- {item.get('label', '')}: {round(float(item.get('delta', 0)) * 100):+d} pts ({item.get('detail', '')})"
-        for item in payload.breakdown[:10]
-    ]
-    site_summary = (
-        f"fetched={payload.site.get('fetched')}, status={payload.site.get('status')}, "
-        f"https={payload.site.get('https')}, tls_valid={payload.site.get('tls_valid')}, "
-        f"trackers={payload.site.get('tracker_count', 0)}, "
-        f"third_party_domains={payload.site.get('third_party_domains', 0)}"
-    )
-
-    prompt = (
-        f"You are a concise cybersecurity assistant inside PhishProbe.\n"
-        f"Explain this URL risk scan in {target_lang} in 3-4 short bullet points and one clear final safety takeaway.\n\n"
-        f"URL: {payload.url}\n"
-        f"Host: {payload.host}\n"
-        f"Verdict: {payload.level} ({round(payload.score * 100)}% risk)\n"
-        f"URL Structure Model: {round(payload.lexical_score * 100)}%\n"
-        f"Live Site: {site_summary}\n"
-        f"Key Reasons: {', '.join(payload.reasons) if payload.reasons else 'None beyond baseline'}\n"
-        f"Score Breakdown:\n" + "\n".join(breakdown_lines)
-    )
-
-    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-    try:
-        response = httpx.post(
-            endpoint,
-            params={"key": key},
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.3, "maxOutputTokens": 400},
-            },
-            timeout=15.0,
-        )
-        data = response.json()
-        if response.status_code >= 400:
-            err_msg = data.get("error", {}).get("message") or f"Gemini API returned HTTP {response.status_code}"
-            return {
-                "configured": True,
-                "model": "Gemini 3.0 Lite",
-                "model_id": GEMINI_MODEL,
-                "explanation": "",
-                "error": err_msg,
-            }
-        candidates = data.get("candidates") or []
-        parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
-        text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
-        return {
-            "configured": True,
-            "model": "Gemini 3.0 Lite",
-            "model_id": GEMINI_MODEL,
-            "explanation": text,
-        }
-    except Exception as exc:
-        return {
-            "configured": True,
-            "model": "Gemini 3.0 Lite",
-            "model_id": GEMINI_MODEL,
-            "explanation": "",
-            "error": str(exc),
-        }
 
 
 @app.get("/api/analytics")
