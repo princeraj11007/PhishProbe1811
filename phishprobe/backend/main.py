@@ -1,19 +1,25 @@
 """PhishProbe API: Random Forest URL screening plus live site inspection."""
 from __future__ import annotations
 
+from collections import OrderedDict, defaultdict
 import json
 import os
 import pickle
+from threading import Lock
+import time
+from typing import Literal
+import uuid
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from phishprobe.explainer import ExplainerError, generate_explanation, synthesize_speech
 from phishprobe.features import FEATURE_LABELS, MODEL_FEATURE_NAMES, extract_model_features
 from phishprobe.scoring import (
     SUSPICIOUS_THRESHOLD,
@@ -26,10 +32,29 @@ from phishprobe.trackers import TRACKER_DOMAINS
 from phishprobe.urlutils import extract_url
 
 ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = ROOT.parent
 FRONTEND_DIR = ROOT / "frontend"
 MODEL_PATH = ROOT / "model" / "model.pkl"
 METRICS_PATH = ROOT / "model" / "metrics.json"
 DATASET_PATH = ROOT / "data" / "dataset_2.csv"
+
+
+def _load_dotenv() -> None:
+    env_path = PROJECT_ROOT / ".env"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
+
+
+_load_dotenv()
 
 # Live inspection can be switched off with PHISHPROBE_LIVE=0.
 LIVE_INSPECTION = os.getenv("PHISHPROBE_LIVE", "1").strip().lower() not in {
@@ -53,6 +78,59 @@ SHOWCASE_METRICS = [
 class ScanRequest(BaseModel):
     # A bare URL or a whole pasted message; only the first link is analyzed.
     url: str = Field(min_length=1, max_length=20000)
+
+
+class ExplainRequest(BaseModel):
+    scan_id: str = Field(min_length=1, max_length=64)
+    scan_type: Literal["url", "message"] = "url"
+    language: Literal["en", "hinglish", "hi"] = "en"
+    regenerate: bool = False
+
+
+class TtsRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2500)
+    voice: str = Field(default="diana", max_length=32)
+
+
+MAX_STORED_SCANS = 500
+_STORE_LOCK = Lock()
+SCAN_STORE: OrderedDict[str, dict] = OrderedDict()
+EXPLANATION_CACHE: OrderedDict[tuple[str, str], dict] = OrderedDict()
+
+RATE_LIMIT_WINDOW_SEC = 60.0
+RATE_LIMIT_MAX_REQUESTS = 20
+_RATE_BUCKETS: dict[str, list[float]] = defaultdict(list)
+
+
+def _store_scan(scan_id: str, data: dict) -> None:
+    with _STORE_LOCK:
+        SCAN_STORE[scan_id] = data
+        SCAN_STORE.move_to_end(scan_id)
+        while len(SCAN_STORE) > MAX_STORED_SCANS:
+            SCAN_STORE.popitem(last=False)
+
+
+def _get_scan(scan_id: str) -> dict | None:
+    with _STORE_LOCK:
+        item = SCAN_STORE.get(scan_id)
+        if item is not None:
+            SCAN_STORE.move_to_end(scan_id)
+        return item
+
+
+def _check_rate_limit(request: Request) -> None:
+    client_host = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    with _STORE_LOCK:
+        timestamps = [t for t in _RATE_BUCKETS[client_host] if now - t < RATE_LIMIT_WINDOW_SEC]
+        if len(timestamps) >= RATE_LIMIT_MAX_REQUESTS:
+            _RATE_BUCKETS[client_host] = timestamps
+            raise HTTPException(
+                status_code=429,
+                detail="Too many AI requests. Please wait a moment and try again.",
+            )
+        timestamps.append(now)
+        _RATE_BUCKETS[client_host] = timestamps
 
 
 @lru_cache(maxsize=1)
@@ -122,9 +200,14 @@ def scan(payload: ScanRequest) -> dict:
     try:
         # Prose around the link is dropped here: it never reaches the model,
         # the reputation lookup or the live fetch.
-        url = normalize_url(extract_url(payload.url))
+        extracted = extract_url(payload.url)
+        url = normalize_url(extracted)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+    scan_type: Literal["url", "message"] = (
+        "message" if payload.url.strip() != extracted else "url"
+    )
 
     model = load_model()
     features = extract_model_features(url)
@@ -138,8 +221,11 @@ def scan(payload: ScanRequest) -> dict:
     )
 
     result = score_url(url, lexical_score, site)
+    scan_id = uuid.uuid4().hex
 
-    return {
+    response_payload = {
+        "scan_id": scan_id,
+        "scan_type": scan_type,
         "url": url,
         "host": urlsplit(url).hostname or url,
         "features": features,
@@ -148,6 +234,57 @@ def scan(payload: ScanRequest) -> dict:
         "site": site,
         **result,
     }
+    _store_scan(scan_id, response_payload)
+    return response_payload
+
+
+@app.post("/api/explain")
+def explain(payload: ExplainRequest, request: Request) -> dict:
+    _check_rate_limit(request)
+    scan_result = _get_scan(payload.scan_id)
+    if scan_result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Scan result not found or expired. Please run the scan again before generating an explanation.",
+        )
+
+    cache_key = (payload.scan_id, payload.language)
+    if not payload.regenerate:
+        with _STORE_LOCK:
+            cached = EXPLANATION_CACHE.get(cache_key)
+            if cached is not None:
+                EXPLANATION_CACHE.move_to_end(cache_key)
+                return {**cached, "cached": True}
+
+    effective_type: Literal["url", "message"] = (
+        scan_result.get("scan_type") or payload.scan_type
+    )
+    try:
+        generated = generate_explanation(
+            scan_result,
+            scan_type=effective_type,
+            language=payload.language,
+        )
+    except ExplainerError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+    with _STORE_LOCK:
+        EXPLANATION_CACHE[cache_key] = generated
+        EXPLANATION_CACHE.move_to_end(cache_key)
+        while len(EXPLANATION_CACHE) > MAX_STORED_SCANS:
+            EXPLANATION_CACHE.popitem(last=False)
+
+    return {**generated, "cached": False}
+
+
+@app.post("/api/tts")
+def tts(payload: TtsRequest, request: Request) -> Response:
+    _check_rate_limit(request)
+    try:
+        audio_bytes, media_type = synthesize_speech(payload.text, voice=payload.voice)
+    except ExplainerError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    return Response(content=audio_bytes, media_type=media_type)
 
 
 @app.get("/api/analytics")

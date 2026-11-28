@@ -165,6 +165,97 @@
           </div>
         </details>
       </div>
+
+      <div class="card ai-card" id="aiExplanationCard">
+        <div class="ai-head">
+          <div class="ai-title-wrap">
+            <span class="ai-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <path d="M9.5 12l2 2 3.5-4"></path>
+              </svg>
+            </span>
+            <div>
+              <h2 data-i18n="ai_heading">AI Security Explanation</h2>
+              <p class="muted" data-i18n="ai_sub">Understand your scan results with an AI-powered explanation.</p>
+            </div>
+          </div>
+          <span class="ai-badge" data-i18n="ai_badge">AI Assistant · On-Demand</span>
+        </div>
+
+        <p class="ai-privacy" data-i18n="ai_privacy">
+          Privacy notice: Only structured scan findings (no passwords, tokens, or personal secrets) are sent to Groq AI when you explicitly click Generate.
+        </p>
+
+        <div class="ai-actions">
+          <button type="button" class="btn primary" id="generateExplainBtn">
+            <span id="generateExplainLabel" data-i18n="ai_generate_btn">Generate AI Explanation</span>
+          </button>
+          <span class="ai-loading" id="explainLoading" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span data-i18n="ai_loading">Analyzing scan results with AI...</span>
+          </span>
+          <span class="muted small" id="explainMeta" hidden></span>
+        </div>
+
+        <div class="ai-error" id="explainError" role="alert" hidden>
+          <span id="explainErrorText"></span>
+          <button type="button" class="btn ghost small" id="retryExplainBtn" data-i18n="ai_retry">Retry</button>
+        </div>
+
+        <div class="ai-content" id="explainContent" hidden>
+          <div class="ai-block ai-summary-block">
+            <h3 data-i18n="ai_sec_summary">Short Summary</h3>
+            <p id="explainSummary"></p>
+          </div>
+
+          <div class="ai-grid">
+            <div class="ai-block">
+              <h3 data-i18n="ai_sec_reason">Why Was It Flagged?</h3>
+              <p id="explainRiskReason"></p>
+            </div>
+            <div class="ai-block">
+              <h3 data-i18n="ai_sec_rules">Rule-Based Analysis</h3>
+              <p id="explainRuleAnalysis"></p>
+            </div>
+            <div class="ai-block">
+              <h3 data-i18n="ai_sec_ml">AI Model Analysis</h3>
+              <p id="explainMlAnalysis"></p>
+            </div>
+            <div class="ai-block">
+              <h3 data-i18n="ai_sec_limits">Limitations</h3>
+              <p id="explainLimitations"></p>
+            </div>
+          </div>
+
+          <div class="ai-grid">
+            <div class="ai-block">
+              <h3 data-i18n="ai_sec_observations">Important Observations</h3>
+              <ul class="ai-list" id="explainObservations"></ul>
+            </div>
+            <div class="ai-block">
+              <h3 data-i18n="ai_sec_recommendations">Recommended Actions</h3>
+              <ul class="ai-list" id="explainRecommendations"></ul>
+            </div>
+          </div>
+
+          <div class="tts-bar" id="ttsBar">
+            <div class="tts-controls">
+              <button type="button" class="btn ghost small" id="ttsListenBtn">
+                <span data-i18n="tts_listen">Listen to Explanation</span>
+              </button>
+              <button type="button" class="btn ghost small" id="ttsPauseBtn" data-i18n="tts_pause" hidden>Pause</button>
+              <button type="button" class="btn ghost small" id="ttsResumeBtn" data-i18n="tts_resume" hidden>Resume</button>
+              <button type="button" class="btn ghost small" id="ttsStopBtn" data-i18n="tts_stop" hidden>Stop</button>
+              <label class="tts-voice-wrap" id="ttsVoiceWrap" hidden>
+                <span class="sr-only" data-i18n="tts_voice">Voice</span>
+                <select id="ttsVoiceSelect" class="option-select" aria-label="Speech voice"></select>
+              </label>
+            </div>
+            <span class="tts-state muted small" id="ttsState"></span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="block" id="session">
