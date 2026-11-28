@@ -16,6 +16,14 @@
   const resultSection = $("resultSection");
   const langSelect = $("langSelect");
   const optionsMenu = $("optionsMenu");
+  const qrScanBtn = $("qrScanBtn");
+  const ocrUploadBtn = $("ocrUploadBtn");
+  const ocrFileInput = $("ocrFileInput");
+  const toolStatus = $("toolStatus");
+  const qrPanel = $("qrPanel");
+  const qrCloseBtn = $("qrCloseBtn");
+  const qrVideo = $("qrVideo");
+  const qrCanvas = $("qrCanvas");
 
   const LEVELS = ["phishing", "suspicious", "legitimate"];
   const LEVEL_COLOR = {
@@ -166,6 +174,20 @@
       lexical_note: (p) =>
         `The 15-feature model gives ${p}% on the URL text alone; that contributes 25 points at most and cannot decide the verdict by itself.`,
       reason_none: "Nothing added risk beyond the baseline.",
+      qr_btn: "Scan QR (Camera)",
+      ocr_btn: "Upload Screenshot (OCR)",
+      qr_title: "Point camera at a QR code",
+      qr_close: "Close",
+      qr_hint: "Scanning locally in your browser — no video is uploaded.",
+      qr_starting: "Starting camera…",
+      qr_detected: "QR code detected — analyzing link…",
+      qr_no_camera: "Camera access was denied or no camera is available.",
+      qr_unsupported: "QR decoder library failed to load. Check your connection.",
+      ocr_reading: "Reading screenshot…",
+      ocr_progress: (p) => `Reading screenshot (OCR ${p}%)…`,
+      ocr_done: "Text extracted — checking link…",
+      ocr_empty: "No readable text or QR code found in that image.",
+      ocr_unavailable: "OCR engine failed to load. Check your connection.",
     },
 
     hinglish: {
@@ -309,6 +331,20 @@
       lexical_note: (p) =>
         `15-feature model sirf URL text par ${p}% deta hai; ye maximum 25 points jodta hai aur akela verdict decide nahi kar sakta.`,
       reason_none: "Baseline ke alawa kisi cheez ne risk nahi badhaya.",
+      qr_btn: "QR Scan (Camera)",
+      ocr_btn: "Screenshot Upload (OCR)",
+      qr_title: "Camera ko QR code ke saamne rakhein",
+      qr_close: "Band karein",
+      qr_hint: "Browser mein locally scan ho raha hai — video kahin upload nahi hota.",
+      qr_starting: "Camera start ho raha hai…",
+      qr_detected: "QR code mil gaya — link check ho raha hai…",
+      qr_no_camera: "Camera permission nahi mili ya camera available nahi hai.",
+      qr_unsupported: "QR decoder load nahi ho paaya. Connection check karein.",
+      ocr_reading: "Screenshot padha ja raha hai…",
+      ocr_progress: (p) => `Screenshot padha ja raha hai (OCR ${p}%)…`,
+      ocr_done: "Text mil gaya — link check ho raha hai…",
+      ocr_empty: "Is image mein koi readable text ya QR code nahi mila.",
+      ocr_unavailable: "OCR engine load nahi ho paaya. Connection check karein.",
     },
 
     hi: {
@@ -452,6 +488,20 @@
       lexical_note: (p) =>
         `15-फ़ीचर मॉडल केवल URL टेक्स्ट पर ${p}% देता है; यह अधिकतम 25 अंक जोड़ता है और अकेले निर्णय तय नहीं कर सकता।`,
       reason_none: "बेसलाइन के अलावा किसी संकेत ने जोखिम नहीं बढ़ाया।",
+      qr_btn: "QR स्कैन (कैमरा)",
+      ocr_btn: "स्क्रीनशॉट अपलोड (OCR)",
+      qr_title: "कैमरा को QR कोड के सामने रखें",
+      qr_close: "बंद करें",
+      qr_hint: "ब्राउज़र में लोकल स्कैन हो रहा है — कोई वीडियो अपलोड नहीं होता।",
+      qr_starting: "कैमरा शुरू हो रहा है…",
+      qr_detected: "QR कोड मिल गया — लिंक जांचा जा रहा है…",
+      qr_no_camera: "कैमरा की अनुमति नहीं मिली या कैमरा उपलब्ध नहीं है।",
+      qr_unsupported: "QR डिकोडर लोड नहीं हो सका। इंटरनेट कनेक्शन जांचें।",
+      ocr_reading: "स्क्रीनशॉट पढ़ा जा रहा है…",
+      ocr_progress: (p) => `स्क्रीनशॉट पढ़ा जा रहा है (OCR ${p}%)…`,
+      ocr_done: "टेक्स्ट मिल गया — लिंक जांचा जा रहा है…",
+      ocr_empty: "इस इमेज में कोई पढ़ने योग्य टेक्स्ट या QR कोड नहीं मिला।",
+      ocr_unavailable: "OCR इंजन लोड नहीं हो सका। इंटरनेट कनेक्शन जांचें।",
     },
   };
 
@@ -927,10 +977,228 @@
     resultSection.hidden = true;
   }
 
+  /* ---------- QR camera scanner & screenshot OCR ---------- */
+
+  let qrStream = null;
+  let qrRafId = 0;
+  let barcodeDetector = null;
+
+  function setToolStatus(message) {
+    if (!toolStatus) return;
+    if (!message) {
+      toolStatus.hidden = true;
+      toolStatus.textContent = "";
+    } else {
+      toolStatus.textContent = message;
+      toolStatus.hidden = false;
+    }
+  }
+
+  function submitExtractedText(text, statusMsg) {
+    input.value = text;
+    if (statusMsg) setToolStatus(statusMsg);
+    form.requestSubmit();
+  }
+
+  function stopQrScanner() {
+    if (qrRafId) {
+      cancelAnimationFrame(qrRafId);
+      qrRafId = 0;
+    }
+    if (qrStream) {
+      qrStream.getTracks().forEach((track) => track.stop());
+      qrStream = null;
+    }
+    if (qrVideo) qrVideo.srcObject = null;
+    if (qrPanel) qrPanel.hidden = true;
+  }
+
+  async function scanQrFrame() {
+    if (!qrStream || !qrVideo || qrPanel.hidden) return;
+    if (qrVideo.readyState >= 2 && qrVideo.videoWidth > 0) {
+      try {
+        if ("BarcodeDetector" in window) {
+          if (!barcodeDetector) {
+            barcodeDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
+          }
+          const codes = await barcodeDetector.detect(qrVideo);
+          if (codes.length && codes[0].rawValue) {
+            const value = codes[0].rawValue.trim();
+            stopQrScanner();
+            submitExtractedText(value, t("qr_detected"));
+            return;
+          }
+        } else if (typeof window.jsQR === "function") {
+          const ctx = qrCanvas.getContext("2d", { willReadFrequently: true });
+          qrCanvas.width = qrVideo.videoWidth;
+          qrCanvas.height = qrVideo.videoHeight;
+          ctx.drawImage(qrVideo, 0, 0, qrCanvas.width, qrCanvas.height);
+          const imageData = ctx.getImageData(0, 0, qrCanvas.width, qrCanvas.height);
+          const code = window.jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: "dontInvert",
+          });
+          if (code && code.data) {
+            const value = code.data.trim();
+            stopQrScanner();
+            submitExtractedText(value, t("qr_detected"));
+            return;
+          }
+        }
+      } catch {
+        /* Ignore transient frame decode errors and keep scanning. */
+      }
+    }
+    qrRafId = requestAnimationFrame(scanQrFrame);
+  }
+
+  async function startQrScanner() {
+    clearError();
+    if (qrStream) {
+      stopQrScanner();
+      return;
+    }
+    if (!("BarcodeDetector" in window) && typeof window.jsQR !== "function") {
+      showError(t("qr_unsupported"));
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showError(t("qr_no_camera"));
+      return;
+    }
+    setToolStatus(t("qr_starting"));
+    try {
+      qrStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      qrVideo.srcObject = qrStream;
+      await qrVideo.play();
+      qrPanel.hidden = false;
+      setToolStatus("");
+      qrRafId = requestAnimationFrame(scanQrFrame);
+    } catch {
+      stopQrScanner();
+      setToolStatus("");
+      showError(t("qr_no_camera"));
+    }
+  }
+
+  function decodeQrFromImageElement(img) {
+    if (typeof window.jsQR !== "function") return null;
+    const canvas = document.createElement("canvas");
+    const maxDim = 1200;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = window.jsQR(imageData.data, imageData.width, imageData.height);
+    return code && code.data ? code.data.trim() : null;
+  }
+
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err);
+      };
+      img.src = url;
+    });
+  }
+
+  async function processImageFile(file) {
+    if (!file || !file.type.startsWith("image/")) return;
+    clearError();
+    stopQrScanner();
+    if (ocrUploadBtn) ocrUploadBtn.disabled = true;
+    setToolStatus(t("ocr_reading"));
+
+    try {
+      const img = await loadImageFromFile(file);
+      const qrText = decodeQrFromImageElement(img);
+      if (qrText) {
+        submitExtractedText(qrText, t("qr_detected"));
+        return;
+      }
+
+      if (!window.Tesseract || typeof window.Tesseract.recognize !== "function") {
+        showError(t("ocr_unavailable"));
+        setToolStatus("");
+        return;
+      }
+
+      const result = await window.Tesseract.recognize(file, "eng", {
+        logger: (msg) => {
+          if (msg && msg.status === "recognizing text" && typeof msg.progress === "number") {
+            setToolStatus(t("ocr_progress", Math.round(msg.progress * 100)));
+          }
+        },
+      });
+      const text = (result?.data?.text || "").trim();
+      if (!text) {
+        setToolStatus("");
+        showError(t("ocr_empty"));
+        return;
+      }
+      submitExtractedText(text, t("ocr_done"));
+    } catch (error) {
+      setToolStatus("");
+      showError(error?.message || t("ocr_empty"));
+    } finally {
+      if (ocrUploadBtn) ocrUploadBtn.disabled = false;
+      if (ocrFileInput) ocrFileInput.value = "";
+    }
+  }
+
   /* ---------- Boot ---------- */
 
   form.addEventListener("submit", analyze);
   $("clearHistoryBtn").addEventListener("click", clearHistory);
+
+  if (qrScanBtn) qrScanBtn.addEventListener("click", startQrScanner);
+  if (qrCloseBtn) qrCloseBtn.addEventListener("click", stopQrScanner);
+  if (ocrUploadBtn && ocrFileInput) {
+    ocrUploadBtn.addEventListener("click", () => ocrFileInput.click());
+    ocrFileInput.addEventListener("change", (event) => {
+      const file = event.target.files?.[0];
+      if (file) processImageFile(file);
+    });
+  }
+
+  // Support pasting or dropping a screenshot directly onto the scanner form.
+  document.addEventListener("paste", (event) => {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          event.preventDefault();
+          processImageFile(file);
+          break;
+        }
+      }
+    }
+  });
+
+  form.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    form.classList.add("drag-over");
+  });
+  form.addEventListener("dragleave", () => form.classList.remove("drag-over"));
+  form.addEventListener("drop", (event) => {
+    event.preventDefault();
+    form.classList.remove("drag-over");
+    const file = event.dataTransfer?.files?.[0];
+    if (file && file.type.startsWith("image/")) processImageFile(file);
+  });
 
   if (langSelect) {
     langSelect.addEventListener("change", (event) => {

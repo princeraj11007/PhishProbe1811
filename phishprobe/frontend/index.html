@@ -61,6 +61,23 @@
           <span id="scanLabel" data-i18n="scan_btn">Analyze URL</span>
         </button>
       </form>
+      <div class="scan-tools">
+        <button type="button" class="btn ghost small" id="qrScanBtn" data-i18n="qr_btn">Scan QR (Camera)</button>
+        <button type="button" class="btn ghost small" id="ocrUploadBtn" data-i18n="ocr_btn">Upload Screenshot (OCR)</button>
+        <input type="file" id="ocrFileInput" accept="image/*" hidden />
+        <span class="tool-status" id="toolStatus" hidden></span>
+      </div>
+      <div class="card qr-panel" id="qrPanel" hidden>
+        <div class="qr-head">
+          <strong data-i18n="qr_title">Point camera at a QR code</strong>
+          <button type="button" class="btn ghost small" id="qrCloseBtn" data-i18n="qr_close">Close</button>
+        </div>
+        <div class="qr-viewport">
+          <video id="qrVideo" playsinline autoplay muted></video>
+          <canvas id="qrCanvas" hidden></canvas>
+        </div>
+        <p class="muted small" id="qrHint" data-i18n="qr_hint">Scanning locally in your browser — no video is uploaded.</p>
+      </div>
       <div class="scan-meta">
         <span data-i18n="meta_1">Pasted text is ignored — only the first link is analyzed.</span>
         <span class="dot" aria-hidden="true"></span>
@@ -277,6 +294,8 @@
     <span data-i18n="footer_2">Educational demo · Fetches one page, never submits forms</span>
   </footer>
 
-  <script src="app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="app.js"></script>
 </body>
 </html>
