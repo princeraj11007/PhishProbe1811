@@ -1,0 +1,99 @@
+{
+  "accuracy": 0.8125,
+  "precision": 0.8049751243781095,
+  "recall": 0.8188259109311741,
+  "f1": 0.811841445057702,
+  "confusion_matrix": [
+    [
+      816,
+      196
+    ],
+    [
+      179,
+      809
+    ]
+  ],
+  "class_counts": [
+    5000,
+    5000
+  ],
+  "test_size": 2000,
+  "train_size": 8000,
+  "feature_importance": [
+    {
+      "feature": "PathLength",
+      "label": "Path length",
+      "importance": 0.15309560182923834
+    },
+    {
+      "feature": "UrlLength",
+      "label": "Total URL length",
+      "importance": 0.16400849813667803
+    },
+    {
+      "feature": "HostnameLength",
+      "label": "Hostname length",
+      "importance": 0.13372343262224798
+    },
+    {
+      "feature": "NumNumericChars",
+      "label": "Numeric characters",
+      "importance": 0.11903359841692521
+    },
+    {
+      "feature": "PathLevel",
+      "label": "Path depth",
+      "importance": 0.08785607159220746
+    },
+    {
+      "feature": "NumDots",
+      "label": "Dots",
+      "importance": 0.07943031253249477
+    },
+    {
+      "feature": "SubdomainLevel",
+      "label": "Hostname labels",
+      "importance": 0.04270709356085154
+    },
+    {
+      "feature": "NumUnderscore",
+      "label": "Underscores",
+      "importance": 0.0392962410607455
+    },
+    {
+      "feature": "NumDashInHostname",
+      "label": "Host/path dashes",
+      "importance": 0.041702457048565914
+    },
+    {
+      "feature": "RandomString",
+      "label": "Random-looking token",
+      "importance": 0.018059986899503357
+    },
+    {
+      "feature": "NumDash",
+      "label": "Dashes",
+      "importance": 0.04256739273030044
+    },
+    {
+      "feature": "QueryLength",
+      "label": "Query length",
+      "importance": 0.040517629899068375
+    },
+    {
+      "feature": "NumQueryComponents",
+      "label": "Query parameters",
+      "importance": 0.018755697271564578
+    },
+    {
+      "feature": "IpAddress",
+      "label": "IP address host",
+      "importance": 0.006170494134891996
+    },
+    {
+      "feature": "TinyURL",
+      "label": "Shortener pattern",
+      "importance": 0.013075492264716458
+    }
+  ]
+}

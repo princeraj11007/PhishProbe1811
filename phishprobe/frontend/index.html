@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PhishProbe — URL &amp; tracker risk check</title>
+  <meta name="description" content="Scores a URL using its structure, domain reputation, live redirects and the third-party trackers the page loads." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#scanner">
+      <span class="brand-mark">PP</span>
+      <span>Phish<strong>Probe</strong></span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#scanner" data-i18n="nav_scanner">Scanner</a>
+      <a href="#session" data-i18n="nav_session">Session</a>
+      <a href="#insights" data-i18n="nav_insights">Model insights</a>
+    </nav>
+    <details class="options-menu" id="optionsMenu">
+      <summary class="options-trigger" data-i18n="options_btn">Options</summary>
+      <div class="options-panel">
+        <div class="option-row">
+          <label for="langSelect" data-i18n="option_language">Language</label>
+          <select id="langSelect" class="option-select">
+            <option value="en">English</option>
+            <option value="hinglish">Hinglish</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+          </select>
+        </div>
+      </div>
+    </details>
+    <span class="model-pill" data-i18n="model_pill">Random Forest + live inspection</span>
+  </header>
+
+  <main>
+    <section class="hero" id="scanner">
+      <p class="eyebrow" data-i18n="hero_eyebrow">URL risk screening</p>
+      <h1 data-i18n-html="hero_title">Check the link<br /><span>before you trust it.</span></h1>
+      <p class="hero-copy" data-i18n="hero_copy">
+        Paste a web address, or drop in a whole message — only the first link in it is
+        checked. PhishProbe scores four things: the URL's structure, the domain's
+        reputation, how the site actually behaves when fetched, and how many
+        third-party trackers the page pulls in.
+      </p>
+
+      <form id="scanForm" class="scan-form" novalidate>
+        <label class="sr-only" for="urlInput" data-i18n="input_sr">Website URL or message containing a link</label>
+        <textarea
+          id="urlInput"
+          name="url"
+          rows="2"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="20000"
+          data-i18n-placeholder="input_placeholder"
+          placeholder="https://example.com/login — or paste a message containing a link"
+        ></textarea>
+        <button type="submit" class="btn primary" id="scanBtn">
+          <span id="scanLabel" data-i18n="scan_btn">Analyze URL</span>
+        </button>
+      </form>
+      <div class="scan-meta">
+        <span data-i18n="meta_1">Pasted text is ignored — only the first link is analyzed.</span>
+        <span class="dot" aria-hidden="true"></span>
+        <span data-i18n="meta_2">The page is fetched once to count trackers.</span>
+        <span class="dot" aria-hidden="true"></span>
+        <span data-i18n="meta_3">No credentials are ever submitted.</span>
+        <span class="dot" aria-hidden="true"></span>
+        <span data-i18n="meta_4">Screening signal, not a safety guarantee.</span>
+      </div>
+      <p class="error" id="errorBox" role="alert" hidden></p>
+    </section>
+
+    <section class="result" id="resultSection" hidden>
+      <div class="card verdict-card">
+        <div class="verdict-head">
+          <span class="eyebrow" data-i18n="verdict_eyebrow">Verdict</span>
+          <span class="badge" id="verdictBadge">—</span>
+        </div>
+        <p class="host" id="resultHost">—</p>
+        <p class="verdict-note" id="verdictNote"></p>
+        <div class="gauge-wrap">
+          <svg class="gauge" viewBox="0 0 220 132" role="img" aria-labelledby="gaugeTitle">
+            <title id="gaugeTitle" data-i18n="gauge_title">Risk score</title>
+            <path class="gauge-track" d="M 20 110 A 90 90 0 0 1 200 110" />
+            <path class="gauge-fill" id="gaugeFill" d="M 20 110 A 90 90 0 0 1 200 110" />
+          </svg>
+          <div class="gauge-value">
+            <strong id="scoreValue">0%</strong>
+            <span data-i18n="risk_score_label">risk score</span>
+          </div>
+        </div>
+        <div class="verdict-facts">
+          <span class="fact" id="factLive">—</span>
+          <span class="fact" id="factTrackers">—</span>
+          <span class="fact" id="factModel">—</span>
+        </div>
+        <p class="hint" id="resultHint"></p>
+      </div>
+
+      <div class="result-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2 data-i18n="site_heading">Live site inspection</h2>
+            <p class="muted" id="siteNote">What the page actually loads when fetched.</p>
+          </div>
+          <div class="fact-grid" id="siteFacts"></div>
+          <p class="error small-error" id="siteError" hidden></p>
+          <h4 class="spaced"><span data-i18n="trackers_found">Trackers found</span> <span class="tag" id="trackerCount">0</span></h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th data-i18n="th_vendor">Vendor</th><th data-i18n="th_category">Category</th><th data-i18n="th_domain">Domain</th><th class="num" data-i18n="th_refs">Refs</th></tr>
+              </thead>
+              <tbody id="trackerRows"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="trackerEmpty" data-i18n="tracker_empty">No known trackers in the page source.</p>
+          <p class="muted small" id="cookieInfo"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 data-i18n="breakdown_heading">How the score was built</h2>
+            <p class="muted" data-i18n="breakdown_sub">Signed points: positive raises risk, negative lowers it.</p>
+          </div>
+          <ul class="breakdown" id="breakdownList"></ul>
+          <p class="muted small spaced" id="reasonsNote" data-i18n="reasons_note">Signals that pushed the score up:</p>
+          <ul class="reasons" id="reasonList"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="model_heading">URL structure model</h2>
+          <p class="muted" id="lexicalNote">The 15-feature Random Forest, shown on its own for reference.</p>
+        </div>
+        <div class="bars" id="importanceBars"></div>
+        <details class="features">
+          <summary data-i18n="inspect_features">Inspect all 15 model inputs</summary>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th data-i18n="th_feature">Feature</th><th class="num" data-i18n="th_value">Value</th></tr></thead>
+              <tbody id="featureRows"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="block" id="session">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow" data-i18n="session_eyebrow">This session</p>
+          <h2 data-i18n="session_heading">Session analytics</h2>
+          <p class="muted" data-i18n="session_sub">Hostnames only, kept in this browser tab. Full URLs are never stored.</p>
+        </div>
+        <button type="button" class="btn ghost small" id="clearHistoryBtn" data-i18n="clear_history">Clear history</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span data-i18n="stat_analyzed">URLs analyzed</span><strong id="statTotal">0</strong></div>
+        <div class="stat"><span data-i18n="stat_phishing">Likely phishing</span><strong id="statFlagged">0</strong></div>
+        <div class="stat"><span data-i18n="stat_avg">Average score</span><strong id="statAverage">0.0%</strong></div>
+      </div>
+
+      <div class="session-grid">
+        <div class="card">
+          <h3 data-i18n="verdict_mix">Verdict mix</h3>
+          <div class="donut-wrap">
+            <div class="donut" id="verdictDonut"><span id="donutTotal">0</span></div>
+            <ul class="legend">
+              <li><i class="swatch phishing"></i><span data-i18n="legend_phishing">Phishing</span> <strong id="legendPhishing">0</strong></li>
+              <li><i class="swatch suspicious"></i><span data-i18n="legend_suspicious">Suspicious</span> <strong id="legendSuspicious">0</strong></li>
+              <li><i class="swatch legitimate"></i><span data-i18n="legend_legitimate">Legitimate</span> <strong id="legendLegitimate">0</strong></li>
+            </ul>
+          </div>
+          <p class="empty" id="chartEmpty" data-i18n="chart_empty">Run an analysis to see the mix here.</p>
+        </div>
+
+        <div class="card">
+          <h3 data-i18n="recent_scans">Recent scans</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th data-i18n="th_time">Time</th><th data-i18n="th_host">Host</th><th data-i18n="th_verdict">Verdict</th><th class="num" data-i18n="th_score">Score</th></tr>
+              </thead>
+              <tbody id="historyRows"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="historyEmpty" data-i18n="history_empty">No scans yet in this session.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="insights">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow" data-i18n="insights_eyebrow">Model card</p>
+          <h2 data-i18n="insights_heading">Model insights</h2>
+          <p class="muted" data-i18n-html="insights_sub">
+            Holdout numbers below are measured locally on a fixed 80/20 split of
+            <span id="datasetRows">10,000</span> labelled URLs, for the URL-structure
+            model alone.
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="showcase_heading">Showcase figures from the original research</h3>
+        <p class="muted small" data-i18n="showcase_sub">
+          Reported separately from the checked-in model; they describe the
+          original study, not this run.
+        </p>
+        <div class="mini-stats" id="showcaseStats"></div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="holdout_heading">Random Forest holdout performance</h3>
+        <div class="mini-stats">
+          <div><span data-i18n="metric_accuracy">Accuracy</span><strong id="metricAccuracy">—</strong></div>
+          <div><span data-i18n="metric_precision">Precision</span><strong id="metricPrecision">—</strong></div>
+          <div><span data-i18n="metric_recall">Recall</span><strong id="metricRecall">—</strong></div>
+          <div><span data-i18n="metric_f1">F1 score</span><strong id="metricF1">—</strong></div>
+        </div>
+        <p class="muted small" id="holdoutNote"></p>
+
+        <div class="insight-grid">
+          <div>
+            <h4 data-i18n="matrix_heading">Confusion matrix</h4>
+            <table class="matrix">
+              <thead>
+                <tr><th></th><th data-i18n="pred_legit">Pred. legitimate</th><th data-i18n="pred_phish">Pred. phishing</th></tr>
+              </thead>
+              <tbody>
+                <tr><th data-i18n="actual_legit">Actual legitimate</th><td id="tn">—</td><td id="fp">—</td></tr>
+                <tr><th data-i18n="actual_phish">Actual phishing</th><td id="fn">—</td><td id="tp">—</td></tr>
+              </tbody>
+            </table>
+            <p class="muted small" data-i18n="matrix_note">Rows are actual labels; columns are predictions.</p>
+          </div>
+          <div>
+            <h4 data-i18n="balance_heading">Class balance</h4>
+            <div class="balance">
+              <div class="balance-bar">
+                <span id="balanceLegitimate"></span><span id="balancePhishing"></span>
+              </div>
+              <ul class="legend">
+                <li><i class="swatch legitimate"></i><span data-i18n="legend_legitimate">Legitimate</span> <strong id="balanceLegitCount">—</strong></li>
+                <li><i class="swatch phishing"></i><span data-i18n="legend_phishing">Phishing</span> <strong id="balancePhishCount">—</strong></li>
+              </ul>
+            </div>
+            <h4 class="spaced" data-i18n="top_signals">Top signals</h4>
+            <div class="bars compact" id="insightBars"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card limits">
+        <h3 data-i18n="limits_heading">How the verdict is decided</h3>
+        <ul>
+          <li data-i18n="limit_1">Below 40% risk: likely legitimate. 40–59%: suspicious. 60% and above: likely phishing.</li>
+          <li data-i18n="limit_2">The URL-structure model contributes at most 25 points. Domain reputation, live behaviour and tracker load carry the rest.</li>
+          <li data-i18n="limit_3">Only the page's HTML is fetched — scripts that inject trackers after load are not counted.</li>
+          <li data-i18n="limit_4">Tracking means tracking: a tracker-heavy page raises the score, but many legitimate sites are tracker-heavy, so tracker count alone is weighted modestly.</li>
+          <li data-i18n="limit_5">Sites that block automated requests report "not fetched" and are scored without live signals.</li>
+          <li data-i18n="limit_6">This is a screening tool, not a guarantee. A brand-new phishing page on a clean domain can still pass.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span data-i18n="footer_1">PhishProbe lookalike · URL structure + live tracker inspection</span>
+    <span data-i18n="footer_2">Educational demo · Fetches one page, never submits forms</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
